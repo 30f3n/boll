@@ -1381,9 +1381,10 @@
                     renderAll();
                 });
 
-                onSnapshot(matchDocRef, (snapshot) => {
-                    isCloudConnected = true;
-                    updateConnectionBadge(true);
+                // includeMetadataChanges حتى نميّز بيانات الخادم عن الكاش المحلي.
+                onSnapshot(matchDocRef, { includeMetadataChanges: true }, (snapshot) => {
+                    isCloudConnected = !snapshot.metadata.fromCache;
+                    updateConnectionBadge(isCloudConnected);
 
                     if (snapshot.exists()) {
                         const normalized = normalizeCloudData(snapshot.data());
@@ -1402,7 +1403,7 @@
                 }, (error) => {
                     console.error('Firestore listener error:', error);
                     isCloudConnected = false;
-                    updateConnectionBadge(false);
+                    updateConnectionBadge(false, error);
                     clearTimeout(fallbackTimer);
                     finishLoadingOverlay();
                 });
@@ -1415,13 +1416,19 @@
             }
         }
 
-        function updateConnectionBadge(connected) {
+        function updateConnectionBadge(connected, error = null) {
             const el = document.getElementById('connectionStatus');
             if (!el) return;
             if (connected) {
-                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> <span class="text-emerald-400 font-bold">متصل مباشر (مزامنة فورية)</span>`;
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> <span class="text-emerald-400 font-bold">متصل بخادم Firebase مباشرة</span>`;
+                el.title = 'البيانات مستلمة من خادم Firebase';
             } else {
-                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> <span class="text-amber-400 font-bold">وضع محلي</span>`;
+                const code = error?.code || '';
+                const reason = code === 'permission-denied'
+                    ? 'رفض الصلاحيات — راجع Firestore Rules'
+                    : (code === 'unavailable' ? 'الخادم غير متاح — تحقق من الإنترنت' : 'بانتظار اتصال الخادم');
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> <span class="text-amber-400 font-bold">${reason}</span>`;
+                el.title = error?.message || reason;
             }
         }
 
@@ -1429,7 +1436,17 @@
             const indicator = document.getElementById('saveIndicator');
             if (indicator) indicator.innerHTML = `<span>جاري المزامنة...</span>`;
 
-            if (isCloudConnected && db && currentUser && matchDocRef) {
+            if (!db || !matchDocRef) {
+                if (indicator) indicator.textContent = 'Firebase غير مهيأ — افتح الموقع عبر استضافة HTTPS';
+                if (showNotification) showToast('تعذر الاتصال بـ Firebase. تأكد من تشغيل الموقع عبر HTTPS');
+                return;
+            }
+            if (!currentUser) {
+                if (indicator) indicator.textContent = 'سجّل دخول الإدارة للحفظ السحابي';
+                if (showNotification) showToast('يجب تسجيل دخول الإدارة أولاً للحفظ على Firebase');
+                return;
+            }
+            if (isCloudConnected) {
                 try {
                     await setDoc(matchDocRef, {
                         ...appState,
@@ -1442,14 +1459,15 @@
                     if (showNotification) showToast('تم حفظ ومزامنة المباريات والإحصائيات مع اللاعبين!');
                 } catch (e) {
                     console.error('Error saving to Firestore:', e);
-                    if (showNotification) showToast('تعذر الحفظ السحابي، تأكد من الاتصال');
+                    const msg = e?.code === 'permission-denied'
+                        ? 'رفض Firebase الحفظ: تحقق من UID الإدارة وقواعد Firestore'
+                        : 'فشل الحفظ السحابي: ' + (e?.message || 'تحقق من الاتصال');
+                    if (indicator) indicator.textContent = msg;
+                    if (showNotification) showToast(msg);
                 }
             } else {
-                if (indicator) {
-                    indicator.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> محفوظ محلياً`;
-                    lucide.createIcons();
-                }
-                if (showNotification) showToast('تم حفظ التغييرات محلياً!');
+                if (indicator) indicator.textContent = 'غير متصل بالخادم — لم يتم تأكيد الحفظ السحابي';
+                if (showNotification) showToast('لا يوجد اتصال مباشر بـ Firebase؛ لم يتم اعتبار التغييرات محفوظة سحابياً');
             }
         };
 
