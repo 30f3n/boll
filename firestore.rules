@@ -2,12 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /artifacts/{appId}/public/data/mudaribi_matches/{docId} {
-      // السماح للاعبين بقراءة التشكيلة وتفاصيل المباراة فقط
+      // قراءة بيانات المباريات متاحة للاعبين.
       allow read: if true;
 
-      // السماح بالتعديل والكتابة لحساب الإدارة المحدّد بالـ UID فقط
-      allow write: if request.auth != null
-                   && request.auth.uid == "iMhghaknGOQqtuuPuGpwX5ZsNv43";
+      // الكتابة محصورة بحساب الإدارة المعتمد فقط.
+      allow create, update, delete: if request.auth != null
+        && request.auth.uid == "iMhghaknGOQqtuuPuGpwX5ZsNv43";
     }
   }
 }

@@ -560,7 +560,7 @@
         <!-- محتوى المباراة المختارة فقط -->
         <div id="activeMatchWorkspace" class="hidden space-y-6">
             <div id="playerNoticeBar" class="hidden bg-gradient-to-l from-sky-950 to-slate-900 border border-sky-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div><div class="font-black text-sky-200">تبليغ اللاعبين للعبة القادمة</div><p class="text-xs text-slate-400">رسالة جاهزة للنسخ والإرسال إلى مجموعة اللاعبين، منفصلة عن التقرير النهائي</p></div>
+                <div><div class="font-black text-sky-200">تبليغ اللاعبين للعبة القادمة</div><p class="text-xs text-slate-300">الحضور قبل الموعد بنصف ساعة، وتسديد الحجز مقدماً. الشجار أو تأكيد الحجز مع عدم الحضور يترتب عليه منع مباشر.</p><p class="text-[11px] text-slate-500 mt-1">رسالة التبليغ منفصلة عن التقرير النهائي</p></div>
                 <button onclick="copyPlayerNotice()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black flex items-center gap-2"><i data-lucide="send" class="w-4 h-4"></i> نسخ رسالة تبليغ اللاعبين</button>
             </div>
 
@@ -999,8 +999,8 @@
                 </div>
 
                 <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
-                    <label class="block text-xs font-bold text-slate-300 mb-1.5">حالة تأكيد حضور اللاعب</label>
-                    <select id="modalPlayerAttendance" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm"><option value="confirmed">✓ مؤكد</option><option value="pending">◷ انتظار</option><option value="error">✕ خطأ / اعتذار</option></select>
+                    <label class="block text-xs font-bold text-slate-300 mb-1.5">حالة اللاعب</label>
+                    <select id="modalPlayerAttendance" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm"><option value="confirmed">✓ مؤكد</option><option value="pending">◷ انتظار</option><option value="error">✕ اعتذار / غير متاح</option></select>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-400 mb-1.5">مركز اللعب</label>
@@ -1023,16 +1023,6 @@
                         <input type="number" id="modalPlayerAssists" min="0" max="99"
                             class="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-2 py-1.5 text-center text-base font-black text-white outline-none">
                     </div>
-                </div>
-
-                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
-                    <div>
-                        <span class="text-sm font-bold text-white block">حالة دفع الحجز</span>
-                        <span class="text-xs text-slate-400">هل قام اللاعب بتسديد حصته؟</span>
-                    </div>
-                    <button type="button" id="modalPaidToggle" onclick="toggleModalPaid()" class="px-4 py-2 rounded-xl text-xs font-extrabold transition">
-                        مدفوع ✓
-                    </button>
                 </div>
 
                 <div id="modalSwapSection" class="pt-2 border-t border-slate-800">
@@ -1073,11 +1063,10 @@
     </div>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-analytics.js";
-        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-        import { firebaseConfig, appId } from "./firebase-config.js";
+        // Firebase modules are loaded dynamically: the site must still open in local mode
+        // if the configuration file or a Google CDN is unavailable.
+        let initializeApp, getAnalytics, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged;
+        let getFirestore, doc, setDoc, onSnapshot, enableIndexedDbPersistence, firebaseConfig, appId, adminUid;
 
         const TEAM_COLORS = [
             { name: 'أحمر ملكي', bg: '#dc2626', border: '#fca5a5', text: '#ffffff' },
@@ -1314,6 +1303,16 @@
         }
 
         function seedInitialMatches() {
+            try {
+                const saved = localStorage.getItem('mudaribi_app_state_v1');
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    if (parsed && Array.isArray(parsed.matches) && parsed.matches.length) {
+                        appState = { adminPassword: parsed.adminPassword || '1234', activeMatchId: parsed.activeMatchId || '', globalPlayers: Array.isArray(parsed.globalPlayers) ? parsed.globalPlayers : [], matches: parsed.matches.map(ensurePlayerStatsFields) };
+                        return;
+                    }
+                }
+            } catch (e) { console.warn('Local data read error:', e); }
             const m1 = createMatchRecord({
                 id: 'match_sat_2026_11_03',
                 date: '2026-11-03',
@@ -1381,57 +1380,113 @@
             updateUIForMode();
             renderAll();
 
+            let fallbackFinished = false;
             const fallbackTimer = setTimeout(() => {
+                fallbackFinished = true;
+                isCloudConnected = false;
+                updateConnectionBadge(false);
                 finishLoadingOverlay();
-            }, 1400);
+            }, 9000);
+
+            const loadWithTimeout = (url, timeoutMs = 7000) => Promise.race([
+                import(url),
+                new Promise((_, reject) => setTimeout(() => reject(new Error(`تعذر تحميل ${url}`)), timeoutMs))
+            ]);
 
             try {
+                const [appMod, authMod, storeMod, configMod] = await Promise.all([
+                    loadWithTimeout('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+                    loadWithTimeout('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+                    loadWithTimeout('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js'),
+                    loadWithTimeout('./firebase-config.js')
+                ]);
+
+                ({ initializeApp } = appMod);
+                ({ getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } = authMod);
+                ({ getFirestore, doc, setDoc, onSnapshot, enableIndexedDbPersistence } = storeMod);
+                ({ firebaseConfig, appId, adminUid } = configMod);
+
+                if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId || !appId || !adminUid) {
+                    throw new Error('إعدادات Firebase ناقصة: تحقق من firebase-config.js');
+                }
+
                 const app = initializeApp(firebaseConfig);
-                try { getAnalytics(app); } catch (_) {}
                 auth = getAuth(app);
                 db = getFirestore(app);
+
+                // تخزين محلي مؤقت لبيانات Firestore لتقليل فقدان البيانات عند انقطاع الإنترنت.
+                // فشل تفعيل التخزين لا يمنع تشغيل الموقع أو المزامنة المباشرة.
+                try {
+                    if (enableIndexedDbPersistence) {
+                        await enableIndexedDbPersistence(db);
+                    }
+                } catch (persistenceError) {
+                    console.info('Firestore persistence not enabled:', persistenceError.code || persistenceError.message);
+                }
 
                 matchDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'mudaribi_matches', 'active_match');
 
                 onAuthStateChanged(auth, (user) => {
-                    currentUser = user;
-                    isAdminMode = Boolean(user);
+                    currentUser = user || null;
+                    const authorizedAdmin = Boolean(user && user.uid === adminUid);
+                    isAdminMode = authorizedAdmin;
                     updateUIForMode();
-                    if (isAdminMode) syncAdminInputs();
+                    if (isAdminMode) {
+                        syncAdminInputs();
+                    } else if (user) {
+                        showToast('هذا الحساب لا يملك صلاحية الإدارة');
+                    }
                     renderAll();
                 });
 
-                onSnapshot(matchDocRef, (snapshot) => {
-                    isCloudConnected = true;
-                    updateConnectionBadge(true);
+                onSnapshot(matchDocRef, { includeMetadataChanges: true }, async (snapshot) => {
+                    const fromServer = !snapshot.metadata.fromCache;
+                    isCloudConnected = fromServer;
+                    updateConnectionBadge(fromServer);
 
                     if (snapshot.exists()) {
                         const normalized = normalizeCloudData(snapshot.data());
                         if (normalized && !dragContext) {
                             const prevSelectedId = appState.activeMatchId;
                             appState = normalized;
+                            try { localStorage.setItem('mudaribi_app_state_v1', JSON.stringify(appState)); } catch (_) {}
                             if (prevSelectedId && appState.matches.some(m => m.id === prevSelectedId)) {
                                 appState.activeMatchId = prevSelectedId;
                             }
                             if (isAdminMode) syncAdminInputs();
                             renderAll();
                         }
+                    } else if (fromServer && isAdminMode && Array.isArray(appState.matches) && appState.matches.length) {
+                        // أول تشغيل: إنشاء المستند السحابي مرة واحدة من بيانات الإدارة الحالية.
+                        try {
+                            await setDoc(matchDocRef, { ...appState, updatedAt: Date.now() });
+                        } catch (seedError) {
+                            console.error('Initial Firestore document creation failed:', seedError);
+                            showToast('تعذر إنشاء بيانات السحابة: تحقق من قواعد Firestore');
+                        }
                     }
-                    clearTimeout(fallbackTimer);
-                    finishLoadingOverlay();
+
+                    if (!fallbackFinished) {
+                        clearTimeout(fallbackTimer);
+                        finishLoadingOverlay();
+                    }
                 }, (error) => {
                     console.error('Firestore listener error:', error);
                     isCloudConnected = false;
                     updateConnectionBadge(false);
                     clearTimeout(fallbackTimer);
                     finishLoadingOverlay();
+                    const indicator = document.getElementById('saveIndicator');
+                    if (indicator) indicator.textContent = 'تعذر الاتصال بالسحابة';
                 });
             } catch (err) {
-                console.warn('Offline mode:', err.message);
+                console.warn('Firebase initialization failed; local mode enabled:', err);
                 isCloudConnected = false;
                 updateConnectionBadge(false);
                 clearTimeout(fallbackTimer);
                 finishLoadingOverlay();
+                const indicator = document.getElementById('saveIndicator');
+                if (indicator) indicator.textContent = 'وضع محلي — تحقق من إعداد Firebase';
             }
         }
 
@@ -1439,38 +1494,55 @@
             const el = document.getElementById('connectionStatus');
             if (!el) return;
             if (connected) {
-                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> <span class="text-emerald-400 font-bold">متصل مباشر (مزامنة فورية)</span>`;
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> <span class="text-emerald-400 font-bold">متصل بالسحابة (مزامنة فورية)</span>`;
             } else {
-                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> <span class="text-amber-400 font-bold">وضع محلي</span>`;
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> <span class="text-amber-400 font-bold">غير متصل — حفظ محلي</span>`;
             }
         }
 
         window.syncToCloud = async function(showNotification = false) {
             const indicator = document.getElementById('saveIndicator');
+            try { localStorage.setItem('mudaribi_app_state_v1', JSON.stringify(appState)); } catch (e) {
+                console.warn('Local data save error:', e);
+            }
+
             if (indicator) indicator.innerHTML = `<span>جاري المزامنة...</span>`;
 
-            if (isCloudConnected && db && currentUser && matchDocRef) {
+            const authorizedAdmin = Boolean(currentUser && adminUid && currentUser.uid === adminUid);
+            if (isCloudConnected && db && authorizedAdmin && matchDocRef) {
                 try {
                     await setDoc(matchDocRef, {
                         ...appState,
                         updatedAt: Date.now()
                     });
                     if (indicator) {
-                        indicator.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> تمت المزامنة مع اللاعبين`;
-                        lucide.createIcons();
+                        indicator.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> تمت المزامنة مع جميع الأجهزة`;
+                        if (window.lucide) lucide.createIcons();
                     }
-                    if (showNotification) showToast('تم حفظ ومزامنة المباريات والإحصائيات مع اللاعبين!');
+                    if (showNotification) showToast('تم حفظ ومزامنة البيانات مع جميع الأجهزة');
+                    return true;
                 } catch (e) {
                     console.error('Error saving to Firestore:', e);
-                    if (showNotification) showToast('تعذر الحفظ السحابي، تأكد من الاتصال');
+                    const code = e && e.code ? e.code : '';
+                    const message = code === 'permission-denied'
+                        ? 'رفضت قواعد Firestore صلاحية الكتابة لهذا الحساب'
+                        : 'فشلت المزامنة السحابية؛ البيانات محفوظة محلياً';
+                    if (indicator) indicator.textContent = message;
+                    if (showNotification) showToast(message);
+                    return false;
                 }
-            } else {
-                if (indicator) {
-                    indicator.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> محفوظ محلياً`;
-                    lucide.createIcons();
-                }
-                if (showNotification) showToast('تم حفظ التغييرات محلياً!');
             }
+
+            if (indicator) {
+                indicator.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> محفوظ محلياً — سجّل دخول الإدارة للمزامنة`;
+                if (window.lucide) lucide.createIcons();
+            }
+            if (showNotification) {
+                showToast(!currentUser
+                    ? 'تم الحفظ محلياً. سجّل دخول الإدارة لمزامنة التغييرات.'
+                    : 'الحساب الحالي غير مخوّل بالمزامنة السحابية');
+            }
+            return false;
         };
 
         function triggerAutoSync() {
@@ -1683,10 +1755,18 @@
             document.getElementById('loginErrorMsg').classList.add('hidden');
 
             try {
-                await signInWithEmailAndPassword(auth, email, password);
+                const credential = await signInWithEmailAndPassword(auth, email, password);
+                if (!adminUid || credential.user.uid !== adminUid) {
+                    await signOut(auth);
+                    document.getElementById('loginErrorMsg').textContent = 'هذا الحساب ليس حساب الإدارة المعتمد في إعدادات المشروع';
+                    document.getElementById('loginErrorMsg').classList.remove('hidden');
+                    return;
+                }
                 closeLoginModal();
-                showToast('مرحباً كابتن! تم تفعيل لوحة الإدارة بنجاح');
-            } catch (_) {
+                showToast('تم تسجيل دخول الإدارة وتفعيل المزامنة');
+            } catch (loginError) {
+                console.error('Admin sign-in failed:', loginError);
+                document.getElementById('loginErrorMsg').textContent = 'بيانات الدخول غير صحيحة أو خدمة المصادقة غير مفعّلة';
                 document.getElementById('loginErrorMsg').classList.remove('hidden');
             }
         };
@@ -2274,6 +2354,7 @@
                     ${player.name}
                 </div>
                 <div class="mt-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full border ${attendanceClass(player.attendance || 'pending')}">${attendanceLabel(player.attendance || 'pending')}</div>
+                ${player.banned ? '<div class="mt-0.5 text-[9px] font-black text-rose-300 bg-rose-500/15 border border-rose-500/40 rounded-full px-2 py-0.5">⛔ ممنوع من المشاركة</div>' : ''}
                 ${statBadge}
             `;
 
@@ -2321,6 +2402,7 @@
                             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${roleInfo.badge}">${sub.role}</span>
                             ${statText}
                             <span class="text-[9px] font-black px-1.5 py-0.5 rounded-full border ${attendanceClass(sub.attendance || 'pending')}">${attendanceLabel(sub.attendance || 'pending')}</span>
+                            ${sub.banned ? '<span class="text-[9px] font-black text-rose-300">⛔ ممنوع</span>' : ''}
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             ${adminButtonsHtml}
@@ -2512,8 +2594,7 @@
                 teamKey,
                 listType,
                 index,
-                tempRole: player.role === 'FWD' ? 'ATT' : player.role,
-                tempPaid: player.paid
+                tempRole: player.role === 'FWD' ? 'ATT' : player.role
             };
 
             document.getElementById('modalPlayerName').value = player.name;
@@ -2522,7 +2603,6 @@
             document.getElementById('modalPlayerAssists').value = Number(player.assists) || 0;
             document.getElementById('modalPlayerAttendance').value = player.attendance || 'pending';
             updateModalRoleUI();
-            updateModalPaidUI();
 
             const swapSection = document.getElementById('modalSwapSection');
             const subOptions = document.getElementById('modalSubOptions');
@@ -2574,28 +2654,11 @@
             });
         }
 
-        window.toggleModalPaid = function() {
-            if (!editingTarget) return;
-            editingTarget.tempPaid = !editingTarget.tempPaid;
-            updateModalPaidUI();
-        };
-
-        function updateModalPaidUI() {
-            const btn = document.getElementById('modalPaidToggle');
-            if (editingTarget.tempPaid) {
-                btn.className = 'px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-md transition';
-                btn.textContent = 'مدفوع ✓';
-            } else {
-                btn.className = 'px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 border border-slate-700 transition';
-                btn.textContent = 'غير مدفوع ✕';
-            }
-        }
-
         window.savePlayerModal = function() {
             if (!editingTarget) return;
             const match = getActiveMatch();
             if (!match) return;
-            const { teamKey, listType, index, tempRole, tempPaid } = editingTarget;
+            const { teamKey, listType, index, tempRole } = editingTarget;
             const player = match.teams[teamKey][listType][index];
 
             const newName = document.getElementById('modalPlayerName').value.trim();
@@ -2606,7 +2669,6 @@
             if (newName) player.name = newName;
             player.number = Math.max(1, Math.min(99, newNum));
             player.role = tempRole;
-            player.paid = tempPaid;
             player.attendance = document.getElementById('modalPlayerAttendance').value;
             if (Array.isArray(appState.globalPlayers)) { const gp = appState.globalPlayers.find(x => x.name.toLowerCase() === player.name.toLowerCase()); if (gp) gp.attendance = player.attendance; }
             player.goals = newGoals;
@@ -2776,11 +2838,30 @@
                     <button data-status="confirmed" class="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-right font-bold text-emerald-300">✓ مؤكد</button>
                     <button data-status="pending" class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-right font-bold text-amber-300">◷ انتظار</button>
                     <button data-status="error" class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-right font-bold text-rose-300">✕ اعتذار / غير متاح</button>
+                    <div class="border-t border-slate-700 my-1 pt-3 text-xs font-black text-rose-200">الإجراءات والعقوبات</div>
+                    <button data-ban="fight" class="rounded-xl border border-rose-500/60 bg-rose-700/25 px-4 py-3 text-right font-bold text-rose-200">⛔ منع مباشر بسبب الشجار</button>
+                    <button data-ban="noshow" class="rounded-xl border border-orange-500/50 bg-orange-500/15 px-4 py-3 text-right font-bold text-orange-200">⛔ منع بسبب تأكيد الحجز وعدم الحضور</button>
+                    ${player.banned ? '<button data-unban class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-right font-bold text-emerald-300">إلغاء المنع</button><div class="text-[10px] text-rose-300">سبب المنع: '+escHtml(player.banReason || 'غير محدد')+'</div>' : ''}
                 </div>
                 <button data-close class="mt-3 w-full rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-300">إلغاء</button>
             </div>`;
             picker.addEventListener('click', e => {
                 if (e.target === picker || e.target.closest('[data-close]')) { picker.remove(); return; }
+                const banButton = e.target.closest('[data-ban]');
+                if (banButton) {
+                    const reason = banButton.dataset.ban === 'fight' ? 'شجار أو اعتداء داخل الملعب' : 'تأكيد الحجز وعدم الحضور';
+                    player.banned = true;
+                    player.banReason = reason;
+                    player.bannedAt = new Date().toISOString();
+                    (appState.globalPlayers || []).forEach(gp => { if (gp.name?.trim().toLowerCase() === player.name?.trim().toLowerCase()) Object.assign(gp, {banned:true, banReason:reason, bannedAt:player.bannedAt}); });
+                    picker.remove(); renderAll(); triggerAutoSync();
+                    showToast(`تم منع ${player.name}: ${reason}`); return;
+                }
+                if (e.target.closest('[data-unban]')) {
+                    player.banned = false; player.banReason = '';
+                    (appState.globalPlayers || []).forEach(gp => { if (gp.name?.trim().toLowerCase() === player.name?.trim().toLowerCase()) { gp.banned=false; gp.banReason=''; } });
+                    picker.remove(); renderAll(); triggerAutoSync(); showToast(`تم إلغاء منع ${player.name}`); return;
+                }
                 const button = e.target.closest('[data-status]');
                 if (!button) return;
                 const status = button.dataset.status;
@@ -2801,8 +2882,8 @@
             (appState.matches || []).forEach(m => ['A','B'].forEach(k => ['players','subs'].forEach(type => ((m.teams?.[k]?.[type]) || []).forEach(p => {
                 const name = (p.name || '').trim(); if (!name) return;
                 let item = appState.globalPlayers.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
-                if (!item) appState.globalPlayers.push({id:`gp_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, name, phone:'', attendance:p.attendance || 'pending'});
-                else if (!item.attendance && p.attendance) item.attendance = p.attendance;
+                if (!item) appState.globalPlayers.push({id:`gp_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, name, phone:'', attendance:p.attendance || 'pending', banned:Boolean(p.banned), banReason:p.banReason || ''});
+                else { if (!item.attendance && p.attendance) item.attendance = p.attendance; if (p.banned) { item.banned = true; item.banReason = p.banReason || item.banReason; } }
             }))));
         }
         function renderGlobalPlayers() {
@@ -2811,7 +2892,7 @@
             collectRosterToDirectory();
             document.getElementById('globalPlayersCount').textContent = `${appState.globalPlayers.length} لاعب`;
             const list = document.getElementById('globalPlayersList');
-            list.innerHTML = appState.globalPlayers.map(p => `<div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2"><div class="min-w-0"><div class="font-bold text-sm text-white">${escHtml(p.name)}</div><div class="text-[11px] text-slate-500">${escHtml(p.phone || 'لا يوجد رقم هاتف')}</div><span class="inline-block mt-1 px-2 py-0.5 rounded-full border text-[10px] ${attendanceClass(p.attendance)}">${attendanceLabel(p.attendance)}</span></div><div class="flex flex-wrap gap-1"><button onclick="callUpGlobalPlayer('${p.id}','A')" class="px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">استدعاء الأول</button><button onclick="callUpGlobalPlayer('${p.id}','B')" class="px-2 py-1 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/30 text-[10px] font-bold">استدعاء الثاني</button><button onclick="cycleGlobalStatus('${p.id}')" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px]">الحالة</button></div></div>`).join('') || '<p class="text-xs text-slate-500">لا توجد أسماء بعد. أضف لاعباً أو ستُجمع أسماء التشكيلات الحالية تلقائياً.</p>';
+            list.innerHTML = appState.globalPlayers.map(p => `<div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2"><div class="min-w-0"><div class="font-bold text-sm text-white">${escHtml(p.name)}</div><div class="text-[11px] text-slate-500">${escHtml(p.phone || 'لا يوجد رقم هاتف')}</div><span class="inline-block mt-1 px-2 py-0.5 rounded-full border text-[10px] ${attendanceClass(p.attendance)}">${attendanceLabel(p.attendance)}</span>${p.banned?'<span class="inline-block mt-1 mr-1 px-2 py-0.5 rounded-full border border-rose-500/40 bg-rose-500/10 text-rose-300 text-[10px]">⛔ ممنوع</span>':''}</div><div class="flex flex-wrap gap-1"><button onclick="callUpGlobalPlayer('${p.id}','A')" class="px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">استدعاء الأول</button><button onclick="callUpGlobalPlayer('${p.id}','B')" class="px-2 py-1 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/30 text-[10px] font-bold">استدعاء الثاني</button><button onclick="cycleGlobalStatus('${p.id}')" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px]">الحالة</button></div></div>`).join('') || '<p class="text-xs text-slate-500">لا توجد أسماء بعد. أضف لاعباً أو ستُجمع أسماء التشكيلات الحالية تلقائياً.</p>';
         }
         window.addGlobalPlayer = function() {
             if (!isAdminMode) return;
@@ -2830,6 +2911,7 @@
         window.callUpGlobalPlayer = function(id, teamKey) {
             if (!isAdminMode) return;
             const match = getActiveMatch(), p = appState.globalPlayers.find(x => x.id === id); if (!match || !p) return showToast('اختر لعبة أولاً');
+            if (p.banned) return showToast(`لا يمكن استدعاء ${p.name} لأنه ممنوع من المشاركة`);
             const team = match.teams[teamKey];
             const all = [...team.players, ...team.subs]; if (all.some(x => x.name.trim().toLowerCase() === p.name.trim().toLowerCase())) return showToast('اللاعب مستدعى مسبقاً لهذا الفريق');
             const n = all.length + 1;
@@ -2841,11 +2923,14 @@
             const fin = calculateFinanceDetails(m);
             const teamLines = (key) => {
                 const t=m.teams[key];
-                const starters=t.players.map(p=>`• ${p.name} ${p.attendance==='error'?'(اعتذار/خطأ)':p.attendance==='confirmed'?'(مؤكد)':'(بانتظار التأكيد)'} — أساسي`).join('\n');
-                const subs=t.subs.map(p=>`• ${p.name} ${p.attendance==='error'?'(اعتذار/خطأ)':p.attendance==='confirmed'?'(مؤكد)':'(بانتظار التأكيد)'} — احتياط`).join('\n');
+                const starters=t.players.map(p=>`• ${p.name} ${p.banned?'(ممنوع)':p.attendance==='error'?'(اعتذار/خطأ)':p.attendance==='confirmed'?'(مؤكد)':'(بانتظار التأكيد)'} — أساسي`).join('\n');
+                const subs=t.subs.map(p=>`• ${p.name} ${p.banned?'(ممنوع)':p.attendance==='error'?'(اعتذار/خطأ)':p.attendance==='confirmed'?'(مؤكد)':'(بانتظار التأكيد)'} — احتياط`).join('\n');
                 return `${t.name}\n${starters}${subs?'\n'+subs:''}`;
             };
-            const text = `📢 *تبليغ اللاعبين — لعبة قادمة*\n━━━━━━━━━━━━━━━━━━\n📅 التاريخ: ${formatSlashDate(m.date)} (${getDayArabicName(m.date)})\n🕘 الوقت: ${m.matchTime || 'غير محدد'}\n🏟️ الملعب: ${m.venue || 'غير محدد'}\n⚖️ الحكم: ${m.referee || 'غير محدد'}\n💰 سعر حجز الملعب: ${(Number(m.pitchPrice)||0).toLocaleString('en-US')} د.ع\n👥 عدد اللاعبين المحتسبين بالحصة: ${fin.totalEligible}\n💵 حصة اللاعب الواحد: ${fin.roundedIQD.toLocaleString('en-US')} د.ع\n🪑 الاحتياط: ${m.includeSubsInPrice?'مشمول بالحصة':'غير مشمول بالحصة'}\n\n${teamLines('A')}\n\n${teamLines('B')}\n\n📝 الملاحظات: ${m.notes || 'لا توجد'}\n━━━━━━━━━━━━━━━━━━\nيرجى تأكيد الحضور وتسديد الحصة قبل موعد اللعبة.`;
+            const text = `📢 *تبليغ اللاعبين — لعبة قادمة*\n━━━━━━━━━━━━━━━━━━\n📅 التاريخ: ${formatSlashDate(m.date)} (${getDayArabicName(m.date)})\n🕘 الوقت: ${m.matchTime || 'غير محدد'}\n🏟️ الملعب: ${m.venue || 'غير محدد'}\n⚖️ الحكم: ${m.referee || 'غير محدد'}\n💰 سعر حجز الملعب: ${(Number(m.pitchPrice)||0).toLocaleString('en-US')} د.ع\n👥 عدد اللاعبين المحتسبين بالحصة: ${fin.totalEligible}\n💵 حصة اللاعب الواحد: ${fin.roundedIQD.toLocaleString('en-US')} د.ع\n🪑 الاحتياط: ${m.includeSubsInPrice?'مشمول بالحصة':'غير مشمول بالحصة'}\n\n${teamLines('A')}\n\n${teamLines('B')}\n\n📝 الملاحظات: ${m.notes || 'لا توجد'}\n━━━━━━━━━━━━━━━━━━\nيرجى تأكيد الحضور وتسديد حصة الحجز مقدماً قبل بدء اللعبة.
+⏱️ الحضور إلزامي قبل موعد اللعبة بنصف ساعة.
+🚫 الشجار أو الاعتداء داخل الملعب يؤدي إلى منع مباشر من المشاركة.
+⚠️ اللاعب الذي يؤكد الحجز ثم لا يحضر يُفرض عليه منع من المشاركة.`;
             const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select();
             try { document.execCommand('copy'); showToast('تم نسخ رسالة تبليغ اللاعبين، جاهزة للإرسال'); } catch(e) { showToast('تعذر النسخ من المتصفح'); }
             ta.remove();
