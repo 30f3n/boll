@@ -1,3 +1,11 @@
+تم إضافة نظام النتيجة النهائية، إحصائيات اللاعبين (الأهداف والصناعة)، وتقرير المباراة الكامل داخل ملف mudaribi.html مع الحفاظ على جميع الميزات السابقة والربط بالمزامنة السحابية:
+ * النتيجة النهائية وحالة انتهاء اللعبة:
+   * إمكانية تعديل نتيجة الفريق الأول والفريق الثاني مباشرة من لوحة الإدارة أو من داخل بطاقة تعديل اللاعب، مع ظهور النتيجة بوضوح في واجهة اللاعبين والملخص حتى لو كانت اللعبة بحالة «انتهت».
+ * إحصائيات اللاعبين (من سجل ومن صنع):
+   * إضافة عداد الأهداف (⚽) والصناعة / الأسيست (🅰️) لكل لاعب في التشكيلة الأساسية أو دكة البدلاء مع أزرار + و - أو تعديل مباشر من بطاقة اللاعب.
+   * جدول إحصائيات اللاعبين يعرض ترتيب المسجلين وصناع اللعب لكلا الفريقين تلقائياً.
+ * تقرير المباراة الكامل:
+   * قسم مخصص يعرض ملخصاً شاملاً للمباراة يتضمن: اسم المباراة وتاريخها وحالتها (قادمة أو انتهت)، النتيجة النهائية، أبرز الهدافين وصناع الأهداف، حالة تسديد الحجز والمبالغ، وزر لنسخ التقرير الكامل.
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -763,6 +771,15 @@
                             <label class="text-[11px] font-bold text-slate-400 mb-0.5 block">ملاحظات المباراة</label>
                             <textarea id="matchNotesInput" rows="2" placeholder="أي ملاحظات أو تعليمات للاعبين..." oninput="updateMatchMeta()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none"></textarea>
                         </div>
+                        <div class="mt-3 p-3 rounded-xl border border-amber-500/20 bg-slate-950/70">
+                            <label class="text-[11px] font-bold text-amber-300 mb-2 block">📌 الملاحظات الثابتة والمخصصة للتبليغ</label>
+                            <div id="adminNotesList" class="space-y-2"></div>
+                            <div class="flex gap-2 mt-3">
+                                <input id="newAdminNoteInput" type="text" maxlength="180" placeholder="اكتب ملاحظة جديدة..." class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white outline-none">
+                                <button type="button" onclick="addAdminNote()" class="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">إضافة</button>
+                            </div>
+                            <p class="text-[10px] text-slate-500 mt-2">الملاحظات الثابتة لا يمكن حذفها، أما الملاحظات المضافة فيمكن حذفها. تُحفظ للجميع عبر Firebase.</p>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -1166,11 +1183,18 @@
         let selectedDateFilter = '';
         let initialSyncDone = false;
 
+        const DEFAULT_ADMIN_NOTES = [
+            'دفع مبلغ الحجز مقدماً',
+            'الحضور قبل نصف ساعة',
+            'أي لاعب يظهر عدم احترام أو يتعارك يُمنع مباشرةً من اللعب'
+        ];
+
         let appState = {
             adminPassword: '1234',
             activeMatchId: '',
             matches: [],
-            globalPlayers: []
+            globalPlayers: [],
+            adminNotes: [...DEFAULT_ADMIN_NOTES]
         };
 
         let dragContext = null;
@@ -1324,7 +1348,8 @@
                     adminPassword: cloudData.adminPassword || '1234',
                     activeMatchId: '',
                     matches: cloudData.matches.map(ensurePlayerStatsFields),
-                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : []
+                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : [],
+                    adminNotes: mergeAdminNotes(cloudData.adminNotes)
                 };
             }
             if (cloudData.teams) {
@@ -1346,7 +1371,8 @@
                     adminPassword: cloudData.adminPassword || '1234',
                     activeMatchId: '',
                     matches: [migrated],
-                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : []
+                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : [],
+                    adminNotes: mergeAdminNotes(cloudData.adminNotes)
                 };
             }
             return null;
@@ -1767,6 +1793,7 @@
             document.getElementById('venueInput').value = match.venue || '';
             document.getElementById('timeInput').value = match.matchTime || '';
             if (document.getElementById('matchNotesInput')) document.getElementById('matchNotesInput').value = match.notes || '';
+            renderAdminNotes();
 
             const finishedBtn = document.getElementById('toggleFinishedBtn');
             const statusPill = document.getElementById('adminMatchStatusPill');
@@ -2108,16 +2135,54 @@
             box.innerHTML=arr.map((p,i)=>`<div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg p-2"><span class="text-sm text-white font-bold">${escapeHtml(p.name)}</span><div class="flex gap-1"><button onclick="callGlobalPlayer(${i},'A')" class="px-2 py-1 rounded bg-sky-700 text-white text-[10px] font-bold">استدعاء الأول</button><button onclick="callGlobalPlayer(${i},'B')" class="px-2 py-1 rounded bg-violet-700 text-white text-[10px] font-bold">استدعاء الثاني</button><button onclick="removeGlobalPlayer(${i})" class="px-2 py-1 rounded bg-rose-900 text-rose-200 text-[10px]">×</button></div></div>`).join('')||'<p class="text-xs text-slate-500">لا يوجد لاعبون مسجلون بعد.</p>';
         }
         function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+        function mergeAdminNotes(notes) {
+            const custom = Array.isArray(notes) ? notes.filter(n => typeof n === 'string').map(n => n.trim()).filter(Boolean) : [];
+            return [...DEFAULT_ADMIN_NOTES, ...custom.filter(n => !DEFAULT_ADMIN_NOTES.includes(n) && !DEFAULT_ADMIN_NOTES.includes(n))]
+                .filter((n, i, arr) => arr.indexOf(n) === i);
+        }
+        window.renderAdminNotes = function() {
+            const box = document.getElementById('adminNotesList');
+            if (!box) return;
+            appState.adminNotes = mergeAdminNotes(appState.adminNotes);
+            box.innerHTML = appState.adminNotes.map((note, i) => {
+                const fixed = DEFAULT_ADMIN_NOTES.includes(note);
+                return `<div class="flex items-center justify-between gap-2 rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-2"><span class="text-xs text-slate-200 flex-1">${escapeHtml(note)}${fixed ? ' <span class="text-amber-400 text-[10px]">(ثابتة)</span>' : ''}</span>${fixed ? '<span class="text-[10px] text-slate-500">دائمة</span>' : `<button type="button" onclick="removeAdminNote(${i})" class="px-2 py-1 rounded bg-rose-950 text-rose-300 text-[10px] font-bold">حذف</button>`}</div>`;
+            }).join('');
+        };
+        window.addAdminNote = function() {
+            if (!isAdminMode) return showToast('سجّل دخول الإدارة أولاً');
+            const input = document.getElementById('newAdminNoteInput');
+            const note = (input?.value || '').trim();
+            if (!note) return showToast('اكتب الملاحظة أولاً');
+            appState.adminNotes = mergeAdminNotes(appState.adminNotes);
+            if (appState.adminNotes.some(n => n.toLowerCase() === note.toLowerCase())) return showToast('هذه الملاحظة موجودة بالفعل');
+            appState.adminNotes.push(note);
+            input.value = '';
+            renderAdminNotes();
+            triggerAutoSync();
+            showToast('تمت إضافة الملاحظة وحفظها');
+        };
+        window.removeAdminNote = function(index) {
+            if (!isAdminMode) return showToast('سجّل دخول الإدارة أولاً');
+            const note = appState.adminNotes?.[index];
+            if (!note || DEFAULT_ADMIN_NOTES.includes(note)) return showToast('لا يمكن حذف الملاحظات الثابتة');
+            appState.adminNotes.splice(index, 1);
+            renderAdminNotes();
+            triggerAutoSync();
+            showToast('تم حذف الملاحظة');
+        };
         window.addGlobalPlayer=function(){if(!isAdminMode)return showToast('سجّل دخول الإدارة أولاً'); const input=document.getElementById('globalPlayerName');const name=input.value.trim();if(!name)return;appState.globalPlayers=appState.globalPlayers||[];if(!appState.globalPlayers.some(p=>p.name.toLowerCase()===name.toLowerCase()))appState.globalPlayers.push({id:'gp_'+Date.now(),name});input.value='';renderGlobalPlayers();triggerAutoSync();};
         window.removeGlobalPlayer=function(i){if(!isAdminMode)return;appState.globalPlayers.splice(i,1);renderGlobalPlayers();triggerAutoSync();};
         window.callGlobalPlayer=function(i,key){if(!isAdminMode)return;const m=getActiveMatch();if(!m)return showToast('اختر مباراة أولاً');const p=appState.globalPlayers[i];if(!p)return;const team=m.teams[key];if(team.players.concat(team.subs).some(x=>x.name.toLowerCase()===p.name.toLowerCase()))return showToast('اللاعب موجود بالفعل في هذا الفريق');const idx=team.players.length;const coords=generateFormationCoords(m.teamSize,team.formation);const pos=coords[idx]||{x:50,y:50,role:'MID'};team.subs.push({id:key+'_sub_'+Date.now(),name:p.name,number:team.players.length+team.subs.length+1,role:pos.role||'MID',x:pos.x,y:pos.y,attendance:false,confirmation:'pending',paid:false,goals:0,assists:0});renderAll();triggerAutoSync();showToast('تم استدعاء '+p.name+' إلى '+team.name);};
         function buildPlayerNotification(match){const fin=calculateFinanceDetails(match);let t=`📢 تبليغ مباراة قادمة\n━━━━━━━━━━━━━━━━\n📅 التاريخ: ${formatSlashDate(match.date)}\n⏰ الوقت: ${match.matchTime||'غير محدد'}\n🏟️ الملعب: ${match.venue||'غير محدد'}\n🏁 الحكم: ${match.referee||'غير محدد'}\n👥 عدد اللاعبين: ${fin.totalEligible} لاعب\n💰 سعر الحجز: ${(Number(match.pitchPrice)||0).toLocaleString('en-US')} د.ع\n💵 حصة اللاعب: ${fin.roundedIQD.toLocaleString('en-US')} د.ع\n`;
-          ['A','B'].forEach(k=>{t+=`\n${k==='A'?'🟦':'🟥'} ${match.teams[k].name}\n`;match.teams[k].players.forEach(p=>t+=`• ${p.name} — ${p.confirmation==='confirmed'?'مؤكد':p.confirmation==='error'?'اعتذار/خطأ':'انتظار'} — ${p.attendance?'حاضر':'لم يؤكد'} — أساسي\n`);match.teams[k].subs.forEach(p=>t+=`• ${p.name} — ${p.confirmation==='confirmed'?'مؤكد':p.confirmation==='error'?'اعتذار/خطأ':'انتظار'} — ${p.attendance?'حاضر':'لم يؤكد'} — احتياط\n`);});if(match.notes)t+=`\n📝 ملاحظات: ${match.notes}\n`;return t;}
+          ['A','B'].forEach(k=>{t+=`\n${k==='A'?'🟦':'🟥'} ${match.teams[k].name}\n`;match.teams[k].players.forEach(p=>t+=`• ${p.name} — ${p.confirmation==='confirmed'?'مؤكد':p.confirmation==='error'?'اعتذار/خطأ':'انتظار'} — ${p.attendance?'حاضر':'لم يؤكد'} — أساسي\n`);match.teams[k].subs.forEach(p=>t+=`• ${p.name} — ${p.confirmation==='confirmed'?'مؤكد':p.confirmation==='error'?'اعتذار/خطأ':'انتظار'} — ${p.attendance?'حاضر':'لم يؤكد'} — احتياط\n`);});const notes=mergeAdminNotes(appState.adminNotes);if(match.notes)notes.push(match.notes);if(notes.length)t+=`\n📌 تعليمات وملاحظات:\n${notes.map(n=>'• '+n).join('\n')}\n`;return t;}
         function renderPlayerNotification(match){const panel=document.getElementById('playerNotificationPanel');if(!panel)return;panel.classList.toggle('hidden',!!match.finished);document.getElementById('playerNotificationPreview').textContent=match.finished?'':buildPlayerNotification(match);}
         window.copyPlayerNotification=function(){const m=getActiveMatch();if(!m||m.finished)return;const text=buildPlayerNotification(m);if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>showToast('تم نسخ رسالة تبليغ اللاعبين')).catch(()=>showToast('تعذر النسخ'));else showToast('المتصفح لا يدعم النسخ');};
 
         function renderAll() {
             renderMatchesList();
+            renderAdminNotes();
             renderGlobalPlayers();
             const match = getActiveMatch();
             if (!match) {
