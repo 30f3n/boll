@@ -510,6 +510,20 @@
 
     <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-5 space-y-6">
 
+        <section id="globalPlayersPanel" class="hidden bg-slate-900/95 border border-sky-500/30 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+                <div><h2 class="font-black text-white text-lg">قائمة اللاعبين العامة</h2><p class="text-xs text-slate-400">قاعدة أسماء ثابتة للاستدعاء إلى أي لعبة</p></div>
+                <span id="globalPlayersCount" class="text-xs rounded-full bg-sky-500/15 text-sky-300 px-3 py-1">0 لاعب</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input id="globalPlayerName" placeholder="اسم اللاعب" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none">
+                <input id="globalPlayerPhone" placeholder="رقم الهاتف (اختياري)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm outline-none">
+                <select id="globalPlayerStatus" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm"><option value="pending">انتظار</option><option value="confirmed">مؤكد</option><option value="error">خطأ</option></select>
+                <button onclick="addGlobalPlayer()" class="bg-sky-600 hover:bg-sky-500 rounded-lg px-3 py-2 text-sm font-black">إضافة لاعب للقائمة</button>
+            </div>
+            <div id="globalPlayersList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+        </section>
+
         <!-- قائمة اختيار اللعبة / التاريخ -->
         <section class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
@@ -545,6 +559,10 @@
 
         <!-- محتوى المباراة المختارة فقط -->
         <div id="activeMatchWorkspace" class="hidden space-y-6">
+            <div id="playerNoticeBar" class="hidden bg-gradient-to-l from-sky-950 to-slate-900 border border-sky-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div><div class="font-black text-sky-200">تبليغ اللاعبين للعبة القادمة</div><p class="text-xs text-slate-400">رسالة جاهزة للنسخ والإرسال إلى مجموعة اللاعبين، منفصلة عن التقرير النهائي</p></div>
+                <button onclick="copyPlayerNotice()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-black flex items-center gap-2"><i data-lucide="send" class="w-4 h-4"></i> نسخ رسالة تبليغ اللاعبين</button>
+            </div>
 
             <!-- بطاقة معلومات ونتيجة المباراة للاعبين -->
             <section id="playerViewSummary" class="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/40 border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4">
@@ -759,6 +777,7 @@
                                     class="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none transition">
                             </div>
                         </div>
+                        <div><label class="text-[11px] font-bold text-slate-400 mb-0.5 block">ملاحظات اللعبة</label><textarea id="matchNotesInput" rows="2" placeholder="ملاحظات وتعليمات للاعبين..." oninput="updateMatchMeta()" class="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none resize-y"></textarea></div>
                     </div>
                 </div>
             </section>
@@ -979,6 +998,10 @@
                     </div>
                 </div>
 
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                    <label class="block text-xs font-bold text-slate-300 mb-1.5">حالة تأكيد حضور اللاعب</label>
+                    <select id="modalPlayerAttendance" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm"><option value="confirmed">✓ مؤكد</option><option value="pending">◷ انتظار</option><option value="error">✕ خطأ / اعتذار</option></select>
+                </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-400 mb-1.5">مركز اللعب</label>
                     <div class="grid grid-cols-4 gap-2">
@@ -1161,7 +1184,8 @@
         let appState = {
             adminPassword: '1234',
             activeMatchId: '',
-            matches: []
+            matches: [],
+            globalPlayers: []
         };
 
         let dragContext = null;
@@ -1231,6 +1255,7 @@
                 x: pos.x,
                 y: pos.y,
                 paid: false,
+                attendance: 'pending',
                 goals: 0,
                 assists: 0
             }));
@@ -1251,6 +1276,7 @@
                 referee: 'كابتن علي حسين',
                 venue: 'ملعب الأبطال الخماسي',
                 matchTime: '9:00 مساءً',
+                notes: '',
                 teams: {
                     A: {
                         name: 'الفريق الأول (النسور)',
@@ -1264,7 +1290,7 @@
                         colorIndex: 1,
                         formation: defaultForm,
                         players: buildDefaultTeamPlayers('B', teamSize, defaultForm),
-                        subs: [{ id: `B_sub_${Date.now()}`, name: 'احتياط 1', number: 12, role: 'ATT', paid: false, goals: 0, assists: 0 }]
+                        subs: [{ id: `B_sub_${Date.now()}`, name: 'احتياط 1', number: 12, role: 'ATT', paid: false, attendance: 'pending', goals: 0, assists: 0 }]
                     }
                 }
             };
@@ -1311,6 +1337,7 @@
                 return {
                     adminPassword: cloudData.adminPassword || '1234',
                     activeMatchId: '',
+                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : [],
                     matches: cloudData.matches.map(ensurePlayerStatsFields)
                 };
             }
@@ -1332,6 +1359,7 @@
                 return {
                     adminPassword: cloudData.adminPassword || '1234',
                     activeMatchId: '',
+                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : [],
                     matches: [migrated]
                 };
             }
@@ -1704,6 +1732,7 @@
             const modeBadge = document.getElementById('modeBadge');
             const instructionText = document.getElementById('instructionText');
             const statsActionHeader = document.getElementById('statsActionHeader');
+            document.getElementById('globalPlayersPanel').classList.toggle('hidden', !isAdminMode);
 
             if (isAdminMode) {
                 adminBanner.classList.remove('hidden');
@@ -1752,6 +1781,7 @@
             document.getElementById('refereeInput').value = match.referee || '';
             document.getElementById('venueInput').value = match.venue || '';
             document.getElementById('timeInput').value = match.matchTime || '';
+            document.getElementById('matchNotesInput').value = match.notes || '';
 
             const finishedBtn = document.getElementById('toggleFinishedBtn');
             const statusPill = document.getElementById('adminMatchStatusPill');
@@ -1887,6 +1917,7 @@
             match.referee = document.getElementById('refereeInput').value;
             match.venue = document.getElementById('venueInput').value;
             match.matchTime = document.getElementById('timeInput').value;
+            match.notes = document.getElementById('matchNotesInput').value;
             updateFinancialSummary();
             renderMatchReport(match);
             triggerAutoSync();
@@ -2086,6 +2117,7 @@
 
         function renderAll() {
             renderMatchesList();
+            renderGlobalPlayers();
             const match = getActiveMatch();
             if (!match) {
                 lucide.createIcons();
@@ -2093,6 +2125,8 @@
             }
 
             if (isAdminMode) syncAdminInputs();
+            const noticeBar = document.getElementById('playerNoticeBar');
+            if (noticeBar) noticeBar.classList.toggle('hidden', Boolean(match.finished));
             updateSizeUI();
             updateFinancialSummary();
             renderPlayerStatsSection(match);
@@ -2239,6 +2273,7 @@
                 <div class="mt-2 px-2 py-0.5 rounded-md bg-slate-950/90 border border-slate-700/80 text-[11px] sm:text-xs font-bold text-white max-w-[88px] truncate text-center">
                     ${player.name}
                 </div>
+                <div class="mt-0.5 text-[9px] font-black px-1.5 py-0.5 rounded-full border ${attendanceClass(player.attendance || 'pending')}">${attendanceLabel(player.attendance || 'pending')}</div>
                 ${statBadge}
             `;
 
@@ -2285,6 +2320,7 @@
                             <span class="text-xs font-bold text-white truncate">${sub.name}</span>
                             <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${roleInfo.badge}">${sub.role}</span>
                             ${statText}
+                            <span class="text-[9px] font-black px-1.5 py-0.5 rounded-full border ${attendanceClass(sub.attendance || 'pending')}">${attendanceLabel(sub.attendance || 'pending')}</span>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             ${adminButtonsHtml}
@@ -2484,6 +2520,7 @@
             document.getElementById('modalPlayerNumber').value = player.number;
             document.getElementById('modalPlayerGoals').value = Number(player.goals) || 0;
             document.getElementById('modalPlayerAssists').value = Number(player.assists) || 0;
+            document.getElementById('modalPlayerAttendance').value = player.attendance || 'pending';
             updateModalRoleUI();
             updateModalPaidUI();
 
@@ -2570,6 +2607,8 @@
             player.number = Math.max(1, Math.min(99, newNum));
             player.role = tempRole;
             player.paid = tempPaid;
+            player.attendance = document.getElementById('modalPlayerAttendance').value;
+            if (Array.isArray(appState.globalPlayers)) { const gp = appState.globalPlayers.find(x => x.name.toLowerCase() === player.name.toLowerCase()); if (gp) gp.attendance = player.attendance; }
             player.goals = newGoals;
             player.assists = newAssists;
 
@@ -2710,6 +2749,70 @@
                 showToast('حدث خطأ أثناء النسخ');
             }
             document.body.removeChild(textArea);
+        };
+
+        function escHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+        function attendanceLabel(status) {
+            return status === 'confirmed' ? '✓ مؤكد' : status === 'error' ? '✕ خطأ / اعتذار' : '◷ انتظار';
+        }
+        function attendanceClass(status) {
+            return status === 'confirmed' ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30' : status === 'error' ? 'text-rose-300 bg-rose-500/15 border-rose-500/30' : 'text-amber-300 bg-amber-500/15 border-amber-500/30';
+        }
+        function collectRosterToDirectory() {
+            if (!Array.isArray(appState.globalPlayers)) appState.globalPlayers = [];
+            (appState.matches || []).forEach(m => ['A','B'].forEach(k => ['players','subs'].forEach(type => ((m.teams?.[k]?.[type]) || []).forEach(p => {
+                const name = (p.name || '').trim(); if (!name) return;
+                let item = appState.globalPlayers.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
+                if (!item) appState.globalPlayers.push({id:`gp_${Date.now()}_${Math.random().toString(36).slice(2,6)}`, name, phone:'', attendance:p.attendance || 'pending'});
+                else if (!item.attendance && p.attendance) item.attendance = p.attendance;
+            }))));
+        }
+        function renderGlobalPlayers() {
+            const panel = document.getElementById('globalPlayersPanel'); if (!panel) return;
+            if (!Array.isArray(appState.globalPlayers)) appState.globalPlayers = [];
+            collectRosterToDirectory();
+            document.getElementById('globalPlayersCount').textContent = `${appState.globalPlayers.length} لاعب`;
+            const list = document.getElementById('globalPlayersList');
+            list.innerHTML = appState.globalPlayers.map(p => `<div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2"><div class="min-w-0"><div class="font-bold text-sm text-white">${escHtml(p.name)}</div><div class="text-[11px] text-slate-500">${escHtml(p.phone || 'لا يوجد رقم هاتف')}</div><span class="inline-block mt-1 px-2 py-0.5 rounded-full border text-[10px] ${attendanceClass(p.attendance)}">${attendanceLabel(p.attendance)}</span></div><div class="flex flex-wrap gap-1"><button onclick="callUpGlobalPlayer('${p.id}','A')" class="px-2 py-1 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">استدعاء الأول</button><button onclick="callUpGlobalPlayer('${p.id}','B')" class="px-2 py-1 rounded-lg bg-sky-600/20 text-sky-300 border border-sky-500/30 text-[10px] font-bold">استدعاء الثاني</button><button onclick="cycleGlobalStatus('${p.id}')" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px]">الحالة</button></div></div>`).join('') || '<p class="text-xs text-slate-500">لا توجد أسماء بعد. أضف لاعباً أو ستُجمع أسماء التشكيلات الحالية تلقائياً.</p>';
+        }
+        window.addGlobalPlayer = function() {
+            if (!isAdminMode) return;
+            const name = document.getElementById('globalPlayerName').value.trim(); if (!name) return showToast('اكتب اسم اللاعب أولاً');
+            if (!Array.isArray(appState.globalPlayers)) appState.globalPlayers = [];
+            if (appState.globalPlayers.some(p => p.name.toLowerCase() === name.toLowerCase())) return showToast('اللاعب موجود مسبقاً بالقائمة');
+            appState.globalPlayers.push({id:`gp_${Date.now()}`, name, phone:document.getElementById('globalPlayerPhone').value.trim(), attendance:document.getElementById('globalPlayerStatus').value});
+            document.getElementById('globalPlayerName').value = ''; document.getElementById('globalPlayerPhone').value = '';
+            renderGlobalPlayers(); triggerAutoSync(); showToast('تمت إضافة اللاعب إلى القائمة العامة');
+        };
+        window.cycleGlobalStatus = function(id) {
+            const p = appState.globalPlayers.find(x => x.id === id); if (!p) return;
+            p.attendance = p.attendance === 'pending' ? 'confirmed' : p.attendance === 'confirmed' ? 'error' : 'pending';
+            renderGlobalPlayers(); triggerAutoSync();
+        };
+        window.callUpGlobalPlayer = function(id, teamKey) {
+            if (!isAdminMode) return;
+            const match = getActiveMatch(), p = appState.globalPlayers.find(x => x.id === id); if (!match || !p) return showToast('اختر لعبة أولاً');
+            const team = match.teams[teamKey];
+            const all = [...team.players, ...team.subs]; if (all.some(x => x.name.trim().toLowerCase() === p.name.trim().toLowerCase())) return showToast('اللاعب مستدعى مسبقاً لهذا الفريق');
+            const n = all.length + 1;
+            team.subs.push({id:`${teamKey}_call_${Date.now()}`, name:p.name, number:n, role:'MID', paid:false, attendance:p.attendance || 'pending', goals:0, assists:0});
+            renderAll(); triggerAutoSync(); showToast(`تم استدعاء ${p.name} إلى ${team.name}`);
+        };
+        window.copyPlayerNotice = function() {
+            const m = getActiveMatch(); if (!m || m.finished) return showToast('رسالة التبليغ متاحة للألعاب القادمة فقط');
+            const fin = calculateFinanceDetails(m);
+            const teamLines = (key) => {
+                const t=m.teams[key];
+                const starters=t.players.map(p=>`• ${p.name} ${p.attendance==='error'?'(اعتذار/خطأ)':p.attendance==='confirmed'?'(مؤكد)':'(بانتظار التأكيد)'} — أساسي`).join('\n');
+                const subs=t.subs.map(p=>`• ${p.name} ${p.attendance==='error'?'(اعتذار/خطأ)':p.attendance==='confirmed'?'(مؤكد)':'(بانتظار التأكيد)'} — احتياط`).join('\n');
+                return `${t.name}\n${starters}${subs?'\n'+subs:''}`;
+            };
+            const text = `📢 *تبليغ اللاعبين — لعبة قادمة*\n━━━━━━━━━━━━━━━━━━\n📅 التاريخ: ${formatSlashDate(m.date)} (${getDayArabicName(m.date)})\n🕘 الوقت: ${m.matchTime || 'غير محدد'}\n🏟️ الملعب: ${m.venue || 'غير محدد'}\n⚖️ الحكم: ${m.referee || 'غير محدد'}\n💰 سعر حجز الملعب: ${(Number(m.pitchPrice)||0).toLocaleString('en-US')} د.ع\n👥 عدد اللاعبين المحتسبين بالحصة: ${fin.totalEligible}\n💵 حصة اللاعب الواحد: ${fin.roundedIQD.toLocaleString('en-US')} د.ع\n🪑 الاحتياط: ${m.includeSubsInPrice?'مشمول بالحصة':'غير مشمول بالحصة'}\n\n${teamLines('A')}\n\n${teamLines('B')}\n\n📝 الملاحظات: ${m.notes || 'لا توجد'}\n━━━━━━━━━━━━━━━━━━\nيرجى تأكيد الحضور وتسديد الحصة قبل موعد اللعبة.`;
+            const ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); showToast('تم نسخ رسالة تبليغ اللاعبين، جاهزة للإرسال'); } catch(e) { showToast('تعذر النسخ من المتصفح'); }
+            ta.remove();
         };
 
         function showToast(msg) {
