@@ -2377,7 +2377,7 @@
                 element.classList.remove('dragging');
                 dragContext = null;
                 if (hasMoved) triggerAutoSync();
-                else window.openPlayerModal(teamKey, 'players', playerIndex);
+                else window.openAttendancePicker(teamKey, 'players', playerIndex);
             };
 
             element.addEventListener('mousedown', onPointerDown);
@@ -2760,6 +2760,42 @@
         function attendanceClass(status) {
             return status === 'confirmed' ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/30' : status === 'error' ? 'text-rose-300 bg-rose-500/15 border-rose-500/30' : 'text-amber-300 bg-amber-500/15 border-amber-500/30';
         }
+        window.openAttendancePicker = function(teamKey, listType, index) {
+            if (!isAdminMode) return;
+            const match = getActiveMatch();
+            const player = match?.teams?.[teamKey]?.[listType]?.[index];
+            if (!player) return;
+            document.getElementById('attendanceQuickPicker')?.remove();
+            const picker = document.createElement('div');
+            picker.id = 'attendanceQuickPicker';
+            picker.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4';
+            picker.innerHTML = `<div class="w-full max-w-xs rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl" dir="rtl">
+                <div class="text-white font-black text-base mb-1">حالة اللاعب</div>
+                <div class="text-slate-400 text-xs mb-4">${escHtml(player.name)} — اختر الحالة</div>
+                <div class="grid gap-2">
+                    <button data-status="confirmed" class="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-right font-bold text-emerald-300">✓ مؤكد</button>
+                    <button data-status="pending" class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-right font-bold text-amber-300">◷ انتظار</button>
+                    <button data-status="error" class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-3 text-right font-bold text-rose-300">✕ اعتذار / غير متاح</button>
+                </div>
+                <button data-close class="mt-3 w-full rounded-lg bg-slate-800 px-3 py-2 text-sm text-slate-300">إلغاء</button>
+            </div>`;
+            picker.addEventListener('click', e => {
+                if (e.target === picker || e.target.closest('[data-close]')) { picker.remove(); return; }
+                const button = e.target.closest('[data-status]');
+                if (!button) return;
+                const status = button.dataset.status;
+                player.attendance = status;
+                if (Array.isArray(appState.globalPlayers)) {
+                    const gp = appState.globalPlayers.find(x => x.name?.trim().toLowerCase() === player.name?.trim().toLowerCase());
+                    if (gp) gp.attendance = status;
+                }
+                picker.remove();
+                renderAll();
+                triggerAutoSync();
+                showToast(`تم تحديث حالة ${player.name}: ${attendanceLabel(status)}`);
+            });
+            document.body.appendChild(picker);
+        };
         function collectRosterToDirectory() {
             if (!Array.isArray(appState.globalPlayers)) appState.globalPlayers = [];
             (appState.matches || []).forEach(m => ['A','B'].forEach(k => ['players','subs'].forEach(type => ((m.teams?.[k]?.[type]) || []).forEach(p => {
