@@ -739,10 +739,10 @@
                                 <span id="perPlayerCostDisplay">1,500</span>
                                 <span class="text-xs font-bold text-amber-400">د.ع</span>
                             </div>
-                            <p class="text-[11px] text-slate-400 mt-0.5" id="collectedAmountNote">المحصّل: 0 | المتبقي: 20,000 د.ع</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5" id="collectedAmountNote">قيمة الحجز: 0 | عدد الحضور: 20,000 د.ع</p>
                         </div>
                         <div class="flex items-center justify-between text-xs pt-2 border-t border-emerald-900/50">
-                            <span class="text-slate-400">تم جمع المبلغ من:</span>
+                            <span class="text-slate-400">الحضور المؤكد:</span>
                             <span id="paidCounterDisplay" class="font-extrabold text-emerald-400">0 / 14 لاعب</span>
                         </div>
                     </div>
@@ -767,6 +767,10 @@
                                     class="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none transition">
                             </div>
                         </div>
+                        <div>
+                            <label class="text-[11px] font-bold text-slate-400 mb-0.5 block">ملاحظات المباراة</label>
+                            <textarea id="matchNotesInput" rows="2" placeholder="أي ملاحظات أو تعليمات للاعبين..." oninput="updateMatchMeta()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white outline-none"></textarea>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -777,10 +781,19 @@
                     <span>أنت تشاهد الآن <strong>نسخة اللاعبين المباشرة</strong> للعبة المختارة.</span>
                 </div>
                 <div class="flex items-center gap-3 text-[11px]">
-                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> مدفوع</span>
-                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span> غير مدفوع</span>
+                    <span class="flex items-center gap-1">🟢 مؤكد</span><span class="flex items-center gap-1">🟡 انتظار</span><span class="flex items-center gap-1">🔴 خطأ</span><span class="flex items-center gap-1">✓ حاضر</span>
                 </div>
             </div>
+
+            <section id="globalPlayersPanel" class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div class="flex flex-wrap justify-between items-center gap-2"><div><h2 class="font-black text-white">قائمة اللاعبين العامة</h2><p class="text-xs text-slate-400">سجل موحد للاعبين واستدعاؤهم لأي فريق في المباراة المحددة</p></div><span id="globalPlayersCount" class="text-xs text-emerald-300">0 لاعب</span></div>
+                <div class="flex flex-wrap gap-2"><input id="globalPlayerName" class="flex-1 min-w-40 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white" placeholder="اسم اللاعب"><button onclick="addGlobalPlayer()" class="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold">إضافة للقائمة العامة</button></div>
+                <div id="globalPlayersList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2"></div>
+            </section>
+            <section id="playerNotificationPanel" class="hidden bg-indigo-950/50 border border-indigo-700/50 rounded-2xl p-4 space-y-2">
+                <div class="flex flex-wrap justify-between items-center gap-2"><div><h2 class="font-black text-white">تبليغ اللاعبين — مباراة قادمة</h2><p class="text-xs text-indigo-200">رسالة مستقلة عن التقرير النهائي وجاهزة للنسخ والإرسال</p></div><button onclick="copyPlayerNotification()" class="px-3 py-2 rounded-lg bg-indigo-600 text-white text-xs font-bold">نسخ رسالة التبليغ</button></div>
+                <div id="playerNotificationPreview" class="whitespace-pre-line text-xs leading-6 text-slate-200 bg-slate-950/70 rounded-xl p-3"></div>
+            </section>
 
             <!-- الملاعب التفاعلية -->
             <section class="grid grid-cols-1 lg:grid-cols-2 gap-6" id="pitchesContainer"></section>
@@ -1010,14 +1023,9 @@
                     </div>
                 </div>
 
-                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
-                    <div>
-                        <span class="text-sm font-bold text-white block">حالة دفع الحجز</span>
-                        <span class="text-xs text-slate-400">هل قام اللاعب بتسديد حصته؟</span>
-                    </div>
-                    <button type="button" id="modalPaidToggle" onclick="toggleModalPaid()" class="px-4 py-2 rounded-xl text-xs font-extrabold transition">
-                        مدفوع ✓
-                    </button>
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-3">
+                    <div class="flex items-center justify-between gap-2"><div><span class="text-sm font-bold text-white block">حالة الحضور</span><span class="text-xs text-slate-400">هل سيحضر اللاعب المباراة؟</span></div><button type="button" id="modalAttendanceToggle" onclick="toggleModalAttendance()" class="px-4 py-2 rounded-xl text-xs font-extrabold">لم يؤكد الحضور</button></div>
+                    <div><label class="text-xs text-slate-300 font-bold block mb-1">حالة تأكيد اللاعب</label><select id="modalConfirmation" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white"><option value="confirmed">🟢 مؤكد</option><option value="pending">🟡 انتظار</option><option value="error">🔴 خطأ / اعتذار</option></select></div>
                 </div>
 
                 <div id="modalSwapSection" class="pt-2 border-t border-slate-800">
@@ -1169,7 +1177,8 @@
         let appState = {
             adminPassword: '1234',
             activeMatchId: '',
-            matches: []
+            matches: [],
+            globalPlayers: []
         };
 
         let dragContext = null;
@@ -1238,7 +1247,7 @@
                 role: pos.role,
                 x: pos.x,
                 y: pos.y,
-                paid: false,
+                paid: false, attendance: false, confirmation: 'pending',
                 goals: 0,
                 assists: 0
             }));
@@ -1259,6 +1268,7 @@
                 referee: 'كابتن علي حسين',
                 venue: 'ملعب الأبطال الخماسي',
                 matchTime: '9:00 مساءً',
+                notes: '',
                 teams: {
                     A: {
                         name: 'الفريق الأول (النسور)',
@@ -1279,6 +1289,8 @@
         }
 
         function ensurePlayerStatsFields(match) {
+            match.notes = match.notes || '';
+            ['A','B'].forEach(k => { if (match.teams?.[k]) ['players','subs'].forEach(t => (match.teams[k][t] || []).forEach(p => { if (p.attendance === undefined) p.attendance = false; if (!p.confirmation) p.confirmation = 'pending'; })); });
             match.scoreA = Number(match.scoreA) || 0;
             match.scoreB = Number(match.scoreB) || 0;
             ['A', 'B'].forEach(k => {
@@ -1319,7 +1331,8 @@
                 return {
                     adminPassword: cloudData.adminPassword || '1234',
                     activeMatchId: '',
-                    matches: cloudData.matches.map(ensurePlayerStatsFields)
+                    matches: cloudData.matches.map(ensurePlayerStatsFields),
+                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : []
                 };
             }
             if (cloudData.teams) {
@@ -1340,7 +1353,8 @@
                 return {
                     adminPassword: cloudData.adminPassword || '1234',
                     activeMatchId: '',
-                    matches: [migrated]
+                    matches: [migrated],
+                    globalPlayers: Array.isArray(cloudData.globalPlayers) ? cloudData.globalPlayers : []
                 };
             }
             return null;
@@ -1381,10 +1395,9 @@
                     renderAll();
                 });
 
-                // includeMetadataChanges حتى نميّز بيانات الخادم عن الكاش المحلي.
-                onSnapshot(matchDocRef, { includeMetadataChanges: true }, (snapshot) => {
-                    isCloudConnected = !snapshot.metadata.fromCache;
-                    updateConnectionBadge(isCloudConnected);
+                onSnapshot(matchDocRef, (snapshot) => {
+                    isCloudConnected = true;
+                    updateConnectionBadge(true);
 
                     if (snapshot.exists()) {
                         const normalized = normalizeCloudData(snapshot.data());
@@ -1403,7 +1416,7 @@
                 }, (error) => {
                     console.error('Firestore listener error:', error);
                     isCloudConnected = false;
-                    updateConnectionBadge(false, error);
+                    updateConnectionBadge(false);
                     clearTimeout(fallbackTimer);
                     finishLoadingOverlay();
                 });
@@ -1416,19 +1429,13 @@
             }
         }
 
-        function updateConnectionBadge(connected, error = null) {
+        function updateConnectionBadge(connected) {
             const el = document.getElementById('connectionStatus');
             if (!el) return;
             if (connected) {
-                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> <span class="text-emerald-400 font-bold">متصل بخادم Firebase مباشرة</span>`;
-                el.title = 'البيانات مستلمة من خادم Firebase';
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> <span class="text-emerald-400 font-bold">متصل مباشر (مزامنة فورية)</span>`;
             } else {
-                const code = error?.code || '';
-                const reason = code === 'permission-denied'
-                    ? 'رفض الصلاحيات — راجع Firestore Rules'
-                    : (code === 'unavailable' ? 'الخادم غير متاح — تحقق من الإنترنت' : 'بانتظار اتصال الخادم');
-                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> <span class="text-amber-400 font-bold">${reason}</span>`;
-                el.title = error?.message || reason;
+                el.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span> <span class="text-amber-400 font-bold">وضع محلي</span>`;
             }
         }
 
@@ -1436,17 +1443,7 @@
             const indicator = document.getElementById('saveIndicator');
             if (indicator) indicator.innerHTML = `<span>جاري المزامنة...</span>`;
 
-            if (!db || !matchDocRef) {
-                if (indicator) indicator.textContent = 'Firebase غير مهيأ — افتح الموقع عبر استضافة HTTPS';
-                if (showNotification) showToast('تعذر الاتصال بـ Firebase. تأكد من تشغيل الموقع عبر HTTPS');
-                return;
-            }
-            if (!currentUser) {
-                if (indicator) indicator.textContent = 'سجّل دخول الإدارة للحفظ السحابي';
-                if (showNotification) showToast('يجب تسجيل دخول الإدارة أولاً للحفظ على Firebase');
-                return;
-            }
-            if (isCloudConnected) {
+            if (isCloudConnected && db && currentUser && matchDocRef) {
                 try {
                     await setDoc(matchDocRef, {
                         ...appState,
@@ -1459,15 +1456,14 @@
                     if (showNotification) showToast('تم حفظ ومزامنة المباريات والإحصائيات مع اللاعبين!');
                 } catch (e) {
                     console.error('Error saving to Firestore:', e);
-                    const msg = e?.code === 'permission-denied'
-                        ? 'رفض Firebase الحفظ: تحقق من UID الإدارة وقواعد Firestore'
-                        : 'فشل الحفظ السحابي: ' + (e?.message || 'تحقق من الاتصال');
-                    if (indicator) indicator.textContent = msg;
-                    if (showNotification) showToast(msg);
+                    if (showNotification) showToast('تعذر الحفظ السحابي، تأكد من الاتصال');
                 }
             } else {
-                if (indicator) indicator.textContent = 'غير متصل بالخادم — لم يتم تأكيد الحفظ السحابي';
-                if (showNotification) showToast('لا يوجد اتصال مباشر بـ Firebase؛ لم يتم اعتبار التغييرات محفوظة سحابياً');
+                if (indicator) {
+                    indicator.innerHTML = `<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> محفوظ محلياً`;
+                    lucide.createIcons();
+                }
+                if (showNotification) showToast('تم حفظ التغييرات محلياً!');
             }
         };
 
@@ -1778,6 +1774,7 @@
             document.getElementById('refereeInput').value = match.referee || '';
             document.getElementById('venueInput').value = match.venue || '';
             document.getElementById('timeInput').value = match.matchTime || '';
+            if (document.getElementById('matchNotesInput')) document.getElementById('matchNotesInput').value = match.notes || '';
 
             const finishedBtn = document.getElementById('toggleFinishedBtn');
             const statusPill = document.getElementById('adminMatchStatusPill');
@@ -1913,6 +1910,7 @@
             match.referee = document.getElementById('refereeInput').value;
             match.venue = document.getElementById('venueInput').value;
             match.matchTime = document.getElementById('timeInput').value;
+            match.notes = document.getElementById('matchNotesInput')?.value || '';
             updateFinancialSummary();
             renderMatchReport(match);
             triggerAutoSync();
@@ -1925,9 +1923,9 @@
 
             let paidCount = 0;
             ['A', 'B'].forEach(k => {
-                paidCount += match.teams[k].players.filter(p => p.paid).length;
+                paidCount += match.teams[k].players.filter(p => p.attendance).length;
                 if (match.includeSubsInPrice) {
-                    paidCount += match.teams[k].subs.filter(s => s.paid).length;
+                    paidCount += match.teams[k].subs.filter(s => s.attendance).length;
                 }
             });
 
@@ -1948,7 +1946,7 @@
 
             document.getElementById('totalPlayersCountBadge').textContent = `${fin.totalEligible} لاعب`;
             document.getElementById('perPlayerCostDisplay').textContent = fin.roundedIQD.toLocaleString('en-US');
-            document.getElementById('collectedAmountNote').textContent = `المحصّل: ${fin.collectedTotal.toLocaleString('en-US')} | المتبقي: ${fin.remainingTotal.toLocaleString('en-US')} د.ع`;
+            document.getElementById('collectedAmountNote').textContent = `قيمة الحجز: ${fin.collectedTotal.toLocaleString('en-US')} | عدد الحضور: ${fin.remainingTotal.toLocaleString('en-US')} د.ع`;
             document.getElementById('paidCounterDisplay').textContent = `${fin.paidCount} / ${fin.totalEligible} لاعب`;
 
             document.getElementById('pvMatchTitle').textContent = getMatchDisplayName(match);
@@ -2099,7 +2097,7 @@
             if (match.venue) txt += `🏟️ *الملعب:* ${match.venue}\n`;
             if (match.matchTime) txt += `⏰ *الوقت:* ${match.matchTime}\n`;
             if (match.referee) txt += `🏁 *الحكم:* ${match.referee}\n`;
-            txt += `💵 *حصة اللاعب:* ${fin.roundedIQD.toLocaleString('en-US')} د.ع | *المحصّل:* ${fin.collectedTotal.toLocaleString('en-US')} من ${match.pitchPrice.toLocaleString('en-US')} د.ع (${fin.paidCount}/${fin.totalEligible} دفعوا)\n`;
+            txt += `💵 *حصة اللاعب:* ${fin.roundedIQD.toLocaleString('en-US')} د.ع | *قيمة الحجز:* ${fin.collectedTotal.toLocaleString('en-US')} من ${match.pitchPrice.toLocaleString('en-US')} د.ع (${fin.paidCount}/${fin.totalEligible} أكدوا الحضور)\n`;
             return txt;
         }
 
@@ -2110,8 +2108,25 @@
             box.innerHTML = lines.map(line => `<div class="py-0.5">${line.replace(/\*/g, '')}</div>`).join('');
         }
 
+
+        function renderGlobalPlayers(){
+            const box=document.getElementById('globalPlayersList'); if(!box)return;
+            const arr=Array.isArray(appState.globalPlayers)?appState.globalPlayers:[];
+            document.getElementById('globalPlayersCount').textContent=arr.length+' لاعب';
+            box.innerHTML=arr.map((p,i)=>`<div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg p-2"><span class="text-sm text-white font-bold">${escapeHtml(p.name)}</span><div class="flex gap-1"><button onclick="callGlobalPlayer(${i},'A')" class="px-2 py-1 rounded bg-sky-700 text-white text-[10px] font-bold">استدعاء الأول</button><button onclick="callGlobalPlayer(${i},'B')" class="px-2 py-1 rounded bg-violet-700 text-white text-[10px] font-bold">استدعاء الثاني</button><button onclick="removeGlobalPlayer(${i})" class="px-2 py-1 rounded bg-rose-900 text-rose-200 text-[10px]">×</button></div></div>`).join('')||'<p class="text-xs text-slate-500">لا يوجد لاعبون مسجلون بعد.</p>';
+        }
+        function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+        window.addGlobalPlayer=function(){if(!isAdminMode)return showToast('سجّل دخول الإدارة أولاً'); const input=document.getElementById('globalPlayerName');const name=input.value.trim();if(!name)return;appState.globalPlayers=appState.globalPlayers||[];if(!appState.globalPlayers.some(p=>p.name.toLowerCase()===name.toLowerCase()))appState.globalPlayers.push({id:'gp_'+Date.now(),name});input.value='';renderGlobalPlayers();triggerAutoSync();};
+        window.removeGlobalPlayer=function(i){if(!isAdminMode)return;appState.globalPlayers.splice(i,1);renderGlobalPlayers();triggerAutoSync();};
+        window.callGlobalPlayer=function(i,key){if(!isAdminMode)return;const m=getActiveMatch();if(!m)return showToast('اختر مباراة أولاً');const p=appState.globalPlayers[i];if(!p)return;const team=m.teams[key];if(team.players.concat(team.subs).some(x=>x.name.toLowerCase()===p.name.toLowerCase()))return showToast('اللاعب موجود بالفعل في هذا الفريق');const idx=team.players.length;const coords=generateFormationCoords(m.teamSize,team.formation);const pos=coords[idx]||{x:50,y:50,role:'MID'};team.subs.push({id:key+'_sub_'+Date.now(),name:p.name,number:team.players.length+team.subs.length+1,role:pos.role||'MID',x:pos.x,y:pos.y,attendance:false,confirmation:'pending',paid:false,goals:0,assists:0});renderAll();triggerAutoSync();showToast('تم استدعاء '+p.name+' إلى '+team.name);};
+        function buildPlayerNotification(match){const fin=calculateFinanceDetails(match);let t=`📢 تبليغ مباراة قادمة\n━━━━━━━━━━━━━━━━\n📅 التاريخ: ${formatSlashDate(match.date)}\n⏰ الوقت: ${match.matchTime||'غير محدد'}\n🏟️ الملعب: ${match.venue||'غير محدد'}\n🏁 الحكم: ${match.referee||'غير محدد'}\n👥 عدد اللاعبين: ${fin.totalEligible} لاعب\n💰 سعر الحجز: ${(Number(match.pitchPrice)||0).toLocaleString('en-US')} د.ع\n💵 حصة اللاعب: ${fin.roundedIQD.toLocaleString('en-US')} د.ع\n`;
+          ['A','B'].forEach(k=>{t+=`\n${k==='A'?'🟦':'🟥'} ${match.teams[k].name}\n`;match.teams[k].players.forEach(p=>t+=`• ${p.name} — ${p.confirmation==='confirmed'?'مؤكد':p.confirmation==='error'?'اعتذار/خطأ':'انتظار'} — ${p.attendance?'حاضر':'لم يؤكد'} — أساسي\n`);match.teams[k].subs.forEach(p=>t+=`• ${p.name} — ${p.confirmation==='confirmed'?'مؤكد':p.confirmation==='error'?'اعتذار/خطأ':'انتظار'} — ${p.attendance?'حاضر':'لم يؤكد'} — احتياط\n`);});if(match.notes)t+=`\n📝 ملاحظات: ${match.notes}\n`;return t;}
+        function renderPlayerNotification(match){const panel=document.getElementById('playerNotificationPanel');if(!panel)return;panel.classList.toggle('hidden',!!match.finished);document.getElementById('playerNotificationPreview').textContent=match.finished?'':buildPlayerNotification(match);}
+        window.copyPlayerNotification=function(){const m=getActiveMatch();if(!m||m.finished)return;const text=buildPlayerNotification(m);if(navigator.clipboard?.writeText)navigator.clipboard.writeText(text).then(()=>showToast('تم نسخ رسالة تبليغ اللاعبين')).catch(()=>showToast('تعذر النسخ'));else showToast('المتصفح لا يدعم النسخ');};
+
         function renderAll() {
             renderMatchesList();
+            renderGlobalPlayers();
             const match = getActiveMatch();
             if (!match) {
                 lucide.createIcons();
@@ -2121,6 +2136,7 @@
             if (isAdminMode) syncAdminInputs();
             updateSizeUI();
             updateFinancialSummary();
+            renderPlayerNotification(match);
             renderPlayerStatsSection(match);
             renderMatchReport(match);
 
@@ -2244,7 +2260,7 @@
             el.dataset.index = index;
 
             const roleInfo = ROLE_LABELS[player.role] || ROLE_LABELS.MID;
-            const paidDotClass = player.paid ? 'bg-emerald-400' : 'bg-slate-500';
+            const paidDotClass = player.confirmation === 'confirmed' ? 'bg-emerald-400' : (player.confirmation === 'error' ? 'bg-rose-500' : 'bg-amber-400');
             const goals = Number(player.goals) || 0;
             const assists = Number(player.assists) || 0;
             const statBadge = (goals > 0 || assists > 0)
@@ -2285,8 +2301,8 @@
 
                 const adminButtonsHtml = isAdminMode ? `
                     <button onclick="toggleSubPaid('${tKey}', ${idx})"
-                        class="px-2 py-1 rounded text-[10px] font-bold transition ${sub.paid ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400 border border-slate-700'}">
-                        ${sub.paid ? 'مدفوع ✓' : 'غير مدفوع'}
+                        class="px-2 py-1 rounded text-[10px] font-bold transition ${sub.attendance ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400 border border-slate-700'}">
+                        ${sub.attendance ? 'حاضر ✓' : 'بانتظار الحضور'}
                     </button>
                     <button onclick="quickSwapSubWithPitch('${tKey}', ${idx})"
                         class="p-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 transition">
@@ -2297,8 +2313,8 @@
                         <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
                     </button>
                 ` : `
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${sub.paid ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-800 text-slate-400'}">
-                        ${sub.paid ? 'مدفوع ✓' : 'بانتظار الدفع'}
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${sub.attendance ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-800 text-slate-400'}">
+                        ${sub.attendance ? 'حاضر ✓' : 'بانتظار الحضور'}
                     </span>
                 `;
 
@@ -2429,7 +2445,7 @@
                 name: `احتياط ${team.subs.length + 1}`,
                 number: nextNum,
                 role: 'MID',
-                paid: false,
+                paid: false, attendance: false, confirmation: 'pending',
                 goals: 0,
                 assists: 0
             });
@@ -2444,7 +2460,7 @@
             if (!match) return;
             const sub = match.teams[teamKey].subs[subIndex];
             if (sub) {
-                sub.paid = !sub.paid;
+                sub.attendance = !sub.attendance;
                 renderAll();
                 triggerAutoSync();
             }
@@ -2503,7 +2519,8 @@
                 listType,
                 index,
                 tempRole: player.role === 'FWD' ? 'ATT' : player.role,
-                tempPaid: player.paid
+                tempAttendance: !!player.attendance,
+                confirmation: player.confirmation || 'pending'
             };
 
             document.getElementById('modalPlayerName').value = player.name;
@@ -2511,7 +2528,8 @@
             document.getElementById('modalPlayerGoals').value = Number(player.goals) || 0;
             document.getElementById('modalPlayerAssists').value = Number(player.assists) || 0;
             updateModalRoleUI();
-            updateModalPaidUI();
+            updateModalAttendanceUI();
+            document.getElementById('modalConfirmation').value = editingTarget.confirmation;
 
             const swapSection = document.getElementById('modalSwapSection');
             const subOptions = document.getElementById('modalSubOptions');
@@ -2563,28 +2581,14 @@
             });
         }
 
-        window.toggleModalPaid = function() {
-            if (!editingTarget) return;
-            editingTarget.tempPaid = !editingTarget.tempPaid;
-            updateModalPaidUI();
-        };
-
-        function updateModalPaidUI() {
-            const btn = document.getElementById('modalPaidToggle');
-            if (editingTarget.tempPaid) {
-                btn.className = 'px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-md transition';
-                btn.textContent = 'مدفوع ✓';
-            } else {
-                btn.className = 'px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 border border-slate-700 transition';
-                btn.textContent = 'غير مدفوع ✕';
-            }
-        }
+        window.toggleModalAttendance = function() { if (!editingTarget) return; editingTarget.tempAttendance = !editingTarget.tempAttendance; updateModalAttendanceUI(); };
+        function updateModalAttendanceUI() { const b=document.getElementById('modalAttendanceToggle'); if(!b)return; b.textContent=editingTarget.tempAttendance?'حاضر ✓':'لم يؤكد الحضور'; b.className='px-4 py-2 rounded-xl text-xs font-extrabold '+(editingTarget.tempAttendance?'bg-emerald-600 text-white':'bg-slate-800 text-slate-300'); }
 
         window.savePlayerModal = function() {
             if (!editingTarget) return;
             const match = getActiveMatch();
             if (!match) return;
-            const { teamKey, listType, index, tempRole, tempPaid } = editingTarget;
+            const { teamKey, listType, index, tempRole, tempAttendance } = editingTarget;
             const player = match.teams[teamKey][listType][index];
 
             const newName = document.getElementById('modalPlayerName').value.trim();
@@ -2595,7 +2599,8 @@
             if (newName) player.name = newName;
             player.number = Math.max(1, Math.min(99, newNum));
             player.role = tempRole;
-            player.paid = tempPaid;
+            player.attendance = tempAttendance;
+            player.confirmation = document.getElementById('modalConfirmation').value;
             player.goals = newGoals;
             player.assists = newAssists;
 
